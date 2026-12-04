@@ -77,11 +77,30 @@ def test_chunk_document_overlap_prefixes_last_sentence(tmp_path: Path) -> None:
     path = tmp_path / "doc.txt"
     path.write_text("Hello world.\n\nGoodbye moon.", encoding="utf-8")
 
+    chunks = _collect(path, chunk_size=25, overlap=20)
+
+    assert chunks == ["Hello world.", "ello world. Goodbye moon."]
+    assert all(len(chunk) <= 25 for chunk in chunks)
+
+
+def test_chunk_document_limits_overlap_to_remaining_chunk_size(tmp_path: Path) -> None:
+    path = tmp_path / "doc.txt"
+    path.write_text("Hello world.\n\nGoodbye moon.", encoding="utf-8")
+
     chunks = _collect(path, chunk_size=15, overlap=20)
 
-    assert chunks[0] == "Hello world."
-    assert chunks[1].startswith("Hello world.")
-    assert "Goodbye moon." in chunks[1]
+    assert chunks == ["Hello world.", ". Goodbye moon."]
+    assert all(len(chunk) <= 15 for chunk in chunks)
+
+
+def test_chunk_document_omits_overlap_when_new_piece_fills_chunk(tmp_path: Path) -> None:
+    path = tmp_path / "doc.txt"
+    path.write_text("abcdefgh", encoding="utf-8")
+
+    chunks = _collect(path, chunk_size=4, overlap=2)
+
+    assert chunks == ["abcd", "efgh"]
+    assert all(len(chunk) <= 4 for chunk in chunks)
 
 
 def test_chunk_document_raises_when_file_missing(tmp_path: Path) -> None:

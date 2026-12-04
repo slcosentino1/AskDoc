@@ -21,8 +21,8 @@ def chunk_document(
     single unit still exceeds ``chunk_size``, we break near the last sentence
     punctuation (``.?!``), then ``,``/``;``, then whitespace, and only then fall
     back to a hard cut. If ``overlap`` > 0, each chunk after the first is prefixed
-    with the tail of the previous chunk (preferring the last sentence, capped at
-    ``overlap`` characters).
+    with as much of the previous chunk's tail as fits (preferring the last
+    sentence), while keeping the whole new piece within ``chunk_size``.
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size must be > 0")
@@ -36,9 +36,15 @@ def chunk_document(
         for piece in _iter_packed_pieces(file_path, chunk_size):
             text = piece
             if chunk_index > 0 and overlap > 0 and previous_chunk:
-                prefix = _overlap_prefix(previous_chunk, overlap)
+                prefix_budget = min(overlap, chunk_size - len(piece))
+                prefix = _overlap_prefix(previous_chunk, prefix_budget)
                 if prefix:
-                    text = f"{prefix} {piece}" if not prefix.endswith("\n") else f"{prefix}{piece}"
+                    separator = "" if prefix.endswith("\n") or piece.startswith("\n") else " "
+                    prefix_budget -= len(separator)
+                    if len(prefix) > prefix_budget:
+                        prefix = _overlap_prefix(previous_chunk, prefix_budget)
+                    if prefix:
+                        text = f"{prefix}{separator}{piece}"
 
             on_chunk(chunk_index, text)
             previous_chunk = text
@@ -170,6 +176,9 @@ def _best_cut(window: str) -> int:
 
 def _overlap_prefix(previous_chunk: str, overlap: int) -> str:
     """Prefer the last sentence of the previous chunk, capped at ``overlap`` chars."""
+    if overlap <= 0:
+        return ""
+
     sentences = [s.strip() for s in _SENTENCE_SPLIT.split(previous_chunk) if s.strip()]
     if sentences:
         last = sentences[-1]
